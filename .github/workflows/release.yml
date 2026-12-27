@@ -36,7 +36,7 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
       - name: Restore pinned NDK image
         id: image-cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v5
         with:
           path: ${{ runner.temp }}/camlog-image-cache/ndk.tar.zst
           key: camlog-ndk-linux-amd64-ab2f7a53-v1
@@ -63,7 +63,7 @@ jobs:
           fi
       - name: Save pinned NDK image
         if: steps.ndk.outputs.save == 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v5
         with:
           path: ${{ runner.temp }}/camlog-image-cache/ndk.tar.zst
           key: camlog-ndk-linux-amd64-ab2f7a53-v1
