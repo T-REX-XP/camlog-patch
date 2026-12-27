@@ -1,0 +1,82 @@
+name: Build and release Camera Log addon
+on:
+  push:
+    branches: [master]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Validate release version and metadata
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's/^Package-Version: //p' addon/MANIFEST)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then [[ "$GITHUB_REF_NAME" == "v$version" ]]; fi
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          metadata = json.loads(Path('bc-manager.json').read_text())
+          manifest = dict(line.split(': ', 1) for line in Path('addon/MANIFEST').read_text().splitlines())
+          assert metadata['packageId'] == manifest['Package-Id']
+          assert metadata['version'] == manifest['Package-Version']
+          PY
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Build ARM addon ZIP with pinned BB10 NDK image
+        env:
+          BB10_NDK_IMAGE: yamsergey/bb10-ndk@sha256:ab2f7a53011ec7792c8a7bb6ec63dcfd3d124d7fe55463cc25069b2f7e37a273
+        run: ./build.sh
+      - name: Verify addon ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s build/camera-log.zip
+          unzip -t build/camera-log.zip
+          test "$(unzip -Z -1 build/camera-log.zip | grep -c '^MANIFEST$')" -eq 1
+          test "$(unzip -Z -1 build/camera-log.zip | grep -c '^init/camlog$')" -eq 1
+          unzip -p build/camera-log.zip MANIFEST | cmp - addon/MANIFEST
+          file addon/init/camlog | grep -E 'ELF.*ARM'
+          (cd build && sha256sum camera-log.zip > SHA256SUMS)
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: camera-log-${{ steps.version.outputs.version }}
+          path: |
+            build/camera-log.zip
+            build/SHA256SUMS
+          if-no-files-found: error
+          compression-level: 0
+  publish:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: camera-log-${{ needs.build.outputs.version }}
+          path: build
+          digest-mismatch: error
+      - name: Publish verified ZIP
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          (cd build && sha256sum --strict --check SHA256SUMS)
+          gh release create "$GITHUB_REF_NAME" build/camera-log.zip build/SHA256SUMS \
+            --repo "$GH_REPO" --verify-tag --title "Camera Log $GITHUB_REF_NAME" \
+            --notes 'ARM AutoRoot add-on ZIP. Source build only; BC Manager installation requires separate signed catalog approval and handset validation.'
