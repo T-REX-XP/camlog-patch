@@ -5,11 +5,22 @@
   "name": "Camera debug log off",
   "version": "0.1.0.1",
   "platform": "BlackBerry 10",
-  "firmware": ["10.3.3"],
-  "devices": ["Classic (MSM8960)", "Passport (MSM8974)"],
+  "firmware": [
+    "10.3.3"
+  ],
+  "devices": [
+    "Classic (MSM8960)",
+    "Passport (MSM8974)"
+  ],
   "build": "./build.sh",
   "package": "build/camera-log.zip",
   "install": "/var/rootdata/installer",
-  "state": "source-only",
-  "notes": "Source metadata only. BC Manager installation requires a reviewed immutable ZIP in its signed catalog."
+  "state": "installable",
+  "notes": "BC Manager mirrors the immutable release ZIP on its registry Pages site and verifies SHA-256 before installation.",
+  "artifact": {
+    "url": "https://t-rex-xp.github.io/bc-manager/addons/camera-log-0.1.0.1.zip",
+    "sourceUrl": "https://github.com/T-REX-XP/camlog-patch/releases/download/v0.1.0.1/camera-log.zip",
+    "sha256": "e667020c5a99ad6614956350e64b4dd194a657e9e0f5741cde24d9a5265939e2",
+    "size": 6130
+  }
 }
