@@ -34,9 +34,45 @@ jobs:
           assert metadata['version'] == manifest['Package-Version']
           PY
           echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Restore pinned NDK image
+        id: image-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/camlog-image-cache/ndk.tar.zst
+          key: camlog-ndk-linux-amd64-ab2f7a53-v1
+      - name: Load or prepare NDK image
+        id: ndk
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/camlog-image-cache/ndk.tar.zst"
+          mkdir -p "$(dirname "$archive")"
+          if [[ '${{ steps.image-cache.outputs.cache-hit }}' == 'true' ]]; then
+            zstd -dc "$archive" | docker load
+            docker image inspect camlog-ndk-cache:ab2f7a53 >/dev/null
+            rm -f "$archive"
+          else
+            image='yamsergey/bb10-ndk@sha256:ab2f7a53011ec7792c8a7bb6ec63dcfd3d124d7fe55463cc25069b2f7e37a273'
+            docker pull "$image"
+            docker tag "$image" camlog-ndk-cache:ab2f7a53
+            free_mb=$(df -Pm "$RUNNER_TEMP" | awk 'NR==2 {print $4}')
+            if (( free_mb >= 4500 )) && [[ "$GITHUB_EVENT_NAME" != pull_request ]]; then
+              docker save camlog-ndk-cache:ab2f7a53 | zstd -T0 -1 -o "$archive"
+              echo 'save=true' >> "$GITHUB_OUTPUT"
+            fi
+          fi
+      - name: Save pinned NDK image
+        if: steps.ndk.outputs.save == 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/camlog-image-cache/ndk.tar.zst
+          key: camlog-ndk-linux-amd64-ab2f7a53-v1
+      - name: Release compressed cache staging space
+        if: steps.ndk.outputs.save == 'true'
+        run: rm -f "$RUNNER_TEMP/camlog-image-cache/ndk.tar.zst"
       - name: Build ARM addon ZIP with pinned BB10 NDK image
         env:
-          BB10_NDK_IMAGE: yamsergey/bb10-ndk@sha256:ab2f7a53011ec7792c8a7bb6ec63dcfd3d124d7fe55463cc25069b2f7e37a273
+          BB10_NDK_IMAGE: camlog-ndk-cache:ab2f7a53
         run: ./build.sh
       - name: Verify addon ZIP
         shell: bash
