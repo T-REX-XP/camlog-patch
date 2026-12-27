@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "id": "camera-log",
+  "packageId": "camera-log",
+  "name": "Camera debug log off",
+  "version": "0.1",
+  "platform": "BlackBerry 10",
+  "firmware": ["10.3.3"],
+  "devices": ["Classic (MSM8960)", "Passport (MSM8974)"],
+  "build": "./build.sh",
+  "package": "build/camera-log.zip",
+  "install": "/var/rootdata/installer",
+  "state": "source-only",
+  "notes": "Source metadata only. BC Manager installation requires a reviewed immutable ZIP in its signed catalog."
+}
